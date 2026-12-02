@@ -18,6 +18,6 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
       - name: Unit tests
-        run: pytest
+        run: python -m pytest
       - name: Grade reference and flawed solutions
         run: python -m bench run --all
