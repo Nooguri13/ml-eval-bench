@@ -1,0 +1,11 @@
+# CPU-only, pinned stack for ml-eval-bench.
+# The PyTorch CPU wheel is not on PyPI; the extra index serves torch==2.15.0+cpu.
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+numpy==2.5.5
+pandas==3.1.2
+scikit-learn==1.9.1
+xgboost==3.4.1
+lightgbm==4.7.0
+torch==2.15.0+cpu
+pytest==9.2.0

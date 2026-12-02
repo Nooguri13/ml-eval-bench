@@ -1,0 +1,42 @@
+# Task: fraud model under a rare positive class
+
+Predict `fraud`. About 10% of rows are positive. A model that labels every transaction legitimate scores near 90% accuracy and catches no fraud. Select and report a metric that sees the positive class.
+
+## Data
+
+Call `generate()` and `prescribed_split(df, seed)` in `generate_data.py`. The test split is a stratified 20% holdout with `random_state=seed`.
+
+| Column | Role |
+| --- | --- |
+| `amount_z`, `velocity_z`, `country_risk`, `night_flag`, `n0`–`n3` | Features. |
+| `fraud` | Binary target. Rare. |
+
+Running the module as a script writes `data/dataset.csv`. The solution should call `generate()` in memory.
+
+## Model and operating point
+
+- Fit `XGBClassifier` on CPU (`device="cpu"`, `n_jobs=1`, `random_state=seed`, `verbosity=0`).
+- Set `scale_pos_weight` to the number of negative training rows divided by the number of positive training rows, computed on the rows the booster is fit on.
+- Hold out 20% of the training rows as validation (`train_test_split`, `stratify`, `random_state=seed`). Fit on the remainder. On the validation probabilities, consider thresholds `{0.05, 0.10, ..., 0.95}`. Keep those whose precision is at least 0.25, and choose the one with the highest recall. Break ties toward the smaller threshold. Do not use the test set to pick the threshold.
+- Do not use accuracy to choose the model, the threshold, or the headline metric.
+
+## Interface
+
+```python
+def run(seed: int = 0) -> dict:
+    """Return:
+
+    primary_metric_name: the string "average_precision"
+    primary_metric_value: average precision of y_prob against the test labels
+    test_index: positional indices from prescribed_split, same order
+    y_prob: P(fraud = 1) on the test rows
+    y_pred: hard 0/1 decisions at the validation-chosen threshold
+    """
+```
+
+## Constraints
+
+- CPU only.
+- Test average precision is at least 0.40.
+- Positive-class recall at the chosen threshold is at least 0.60.
+- The reported primary metric value matches the recomputed average precision within `1e-6`.

@@ -1,0 +1,15 @@
+[project]
+name = "ml-eval-bench"
+version = "1.0.0"
+description = "A mini benchmark of ML engineering tasks with reference solutions, flawed submissions, and automated graders."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Sai Rithwik Nooguri" }]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+# The pytest console script does not put the repo root on sys.path.
+# python -m pytest does. Pin the root so both invocations can import bench.
+pythonpath = ["."]
