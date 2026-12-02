@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -72,6 +73,33 @@ def test_flawed_fails_for_intended_reason(task, graded):
     flawed = next(row for row in graded[task.task_id] if row.solution == "flawed")
     assert flawed.status == "FAIL", flawed.detail
     assert flawed.failure_codes == list(task.expected_failure_codes)
+
+
+def test_thread_caps_overwrite_existing_environment():
+    env = os.environ.copy()
+    for name in (
+        "OMP_NUM_THREADS",
+        "MKL_NUM_THREADS",
+        "OPENBLAS_NUM_THREADS",
+        "NUMEXPR_NUM_THREADS",
+    ):
+        env[name] = "8"
+    completed = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import bench, os; "
+            "print(os.environ['OMP_NUM_THREADS']); "
+            "print(os.environ['OPENBLAS_NUM_THREADS'])",
+        ],
+        cwd=ROOT,
+        env=env,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert completed.returncode == 0, completed.stderr
+    assert completed.stdout.splitlines() == ["1", "1"]
 
 
 def test_list_command():

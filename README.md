@@ -100,7 +100,7 @@ Several tasks grade the split or the preprocessor directly, because a leaked sco
 - Fraud decisions are graded on recall, average precision, and the metric name. The hard predictions must be the validation rule (precision at least 0.25, then highest recall) applied to the fitted model's own probabilities. Accuracy is available to the submission and is the wrong objective, including when the cutoff is chosen on the test labels.
 - The yield task times `build_features` on the generated table, compares two seeded runs, and requires `test_index` to equal `train_test_split(..., test_size=0.25, random_state=0)`. R² is recomputed from `yield_kg` at that holdout.
 
-Data generators use `numpy.random.Generator` with seed 0. Estimators take `random_state` or `manual_seed` from `run(seed)`. Native libraries are asked for one thread (`n_jobs=1`, `torch.set_num_threads(1)`, and the `OMP_NUM_THREADS` default in `bench/__init__.py`). The reproducibility task checks seeding directly.
+Data generators use `numpy.random.Generator` with seed 0. Estimators take `random_state` or `manual_seed` from `run(seed)`. Native libraries are pinned to one thread (`n_jobs=1`, `torch.set_num_threads(1)`, and `bench` overwrites `OMP_NUM_THREADS`, `MKL_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, and `NUMEXPR_NUM_THREADS` to `1` on import). The reproducibility task checks seeding directly.
 
 Scope of the bench, so the results stay easy to read:
 
