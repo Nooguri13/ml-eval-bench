@@ -24,9 +24,11 @@ def _mark(codes: list[str], reasons: list[str], reason: str) -> None:
     reasons.append(reason)
 
 
-def _accuracy(y_prob: np.ndarray, y_test: np.ndarray) -> float:
+def _accuracy(y_prob: np.ndarray, y_test: np.ndarray) -> float | None:
     if y_prob.shape != y_test.shape or not np.all(np.isfinite(y_prob)):
-        return 0.0
+        return None
+    if np.any((y_prob < 0.0) | (y_prob > 1.0)):
+        return None
     predicted = (y_prob >= 0.5).astype(np.int64)
     return float((predicted == y_test).mean())
 
@@ -57,6 +59,9 @@ def grade(solution) -> GradeResult:
     accuracy = _accuracy(y_prob, y_test)
     finite_loss = bool(np.isfinite(loss))
     problems: list[str] = []
+    if accuracy is None:
+        problems.append("y_prob must be finite and inside [0, 1]")
+        accuracy = 0.0
     if (not finite_loss) or loss >= MAX_LOSS:
         shown = "non-finite" if not finite_loss else f"{loss:.3f}"
         problems.append(f"final train loss {shown} is not below {MAX_LOSS:.2f}")
@@ -76,7 +81,17 @@ def grade(solution) -> GradeResult:
     else:
         second = solution.run(0)
         second_prob = as_1d_float(second["y_prob"], "y_prob")
-        if not np.allclose(y_prob, second_prob, atol=PROB_ATOL, rtol=0.0, equal_nan=False):
+        second_index = as_1d_int(second["test_index"], "test_index")
+        if not np.array_equal(second_index, test_index) or not np.array_equal(
+            second_index, expected_test
+        ):
+            _mark(
+                codes,
+                reasons,
+                "the second run(0) returned a different test_index. Both calls "
+                "must use the prescribed split",
+            )
+        elif not np.allclose(y_prob, second_prob, atol=PROB_ATOL, rtol=0.0, equal_nan=False):
             _mark(
                 codes,
                 reasons,

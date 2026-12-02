@@ -108,9 +108,15 @@ def _check_seed(solution, data, frame, seed: int, codes: list[str], reasons: lis
         and np.allclose(train_encoding, expected_train_encoding, atol=ENCODING_ATOL, rtol=0.0)
     ):
         _mark(codes, reasons, f"employer encodings for seed {seed} do not match that split")
+    fitted = StandardScaler().fit(numbers[train_index])
     test_scaled = np.asarray(out["test_scaled_numeric"], dtype=np.float64)
-    expected_scaled = StandardScaler().fit(numbers[train_index]).transform(numbers[test_index])
-    if not np.allclose(test_scaled, expected_scaled, atol=SCALED_ATOL, rtol=0.0):
+    train_scaled = np.asarray(out["train_scaled_numeric"], dtype=np.float64)
+    expected_scaled = fitted.transform(numbers[test_index])
+    expected_train_scaled = fitted.transform(numbers[train_index])
+    if not (
+        np.allclose(test_scaled, expected_scaled, atol=SCALED_ATOL, rtol=0.0)
+        and np.allclose(train_scaled, expected_train_scaled, atol=SCALED_ATOL, rtol=0.0)
+    ):
         _mark(codes, reasons, f"scaled numerics for seed {seed} were not fit on that training split")
 
 
@@ -190,13 +196,16 @@ def grade(solution) -> GradeResult:
         numbers = frame[NUMERIC].to_numpy(dtype=np.float64)
         train_only = StandardScaler().fit(numbers[train_index])
         expected_scaled = train_only.transform(numbers[test_index])
+        expected_train_scaled = train_only.transform(numbers[train_index])
         scaled_gap = float(np.max(np.abs(test_scaled - expected_scaled)))
-        if scaled_gap > SCALED_ATOL:
+        train_scaled_gap = float(np.max(np.abs(train_scaled - expected_train_scaled)))
+        if scaled_gap > SCALED_ATOL or train_scaled_gap > SCALED_ATOL:
             _mark(
                 codes,
                 reasons,
-                "test_scaled_numeric does not match a StandardScaler fit on the "
-                f"training rows only (max abs diff {scaled_gap:.4f})",
+                "scaled numerics do not match a StandardScaler fit on the training "
+                f"rows only (test max abs diff {scaled_gap:.4f}, train max abs diff "
+                f"{train_scaled_gap:.4f})",
             )
         design_train = np.column_stack([train_scaled, train_encoding])
         design_test = np.column_stack([test_scaled, encoding])

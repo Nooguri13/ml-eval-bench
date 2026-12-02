@@ -2,12 +2,13 @@
 
 The seed is applied before the module is constructed and before the shuffle
 generator is created, so a second call with the same seed repeats the
-probabilities.
+probabilities. Calls are serialized because PyTorch's generator is process-wide.
 """
 
 from __future__ import annotations
 
 import random
+import threading
 
 import numpy as np
 import torch
@@ -20,6 +21,8 @@ FEATURES = [f"s{i}" for i in range(8)]
 N_EPOCHS = 60
 LEARNING_RATE = 1e-2
 BATCH_SIZE = 64
+# torch.manual_seed and nn.Linear share one process-wide generator.
+_RUN_LOCK = threading.Lock()
 
 
 def _seed(seed: int) -> None:
@@ -30,6 +33,11 @@ def _seed(seed: int) -> None:
 
 
 def run(seed: int = 0) -> dict:
+    with _RUN_LOCK:
+        return _run(seed)
+
+
+def _run(seed: int) -> dict:
     _seed(seed)
     data = load_sibling(__file__, "generate_data.py")
     frame = data.generate()

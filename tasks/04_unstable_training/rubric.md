@@ -9,9 +9,12 @@ Failure code: `unstable_training`.
 All of the following hold:
 
 1. `test_index` equals the test half of `prescribed_split(generate(), 0)`, and returned `y_test` equals `pass_fail` at those rows.
-2. Test accuracy at threshold 0.5 is at least **0.85**.
-3. `final_train_loss` is finite and strictly below **0.45**.
-4. A second `run(0)` returns test probabilities within absolute tolerance **1e-5** of the first call.
+2. `y_prob` is finite and every value lies in `[0, 1]`. Scores outside that range are not probabilities.
+3. Test accuracy at threshold 0.5 is at least **0.85**.
+4. `final_train_loss` is finite and strictly below **0.45**.
+5. A second `run(0)` returns the same `test_index` as the first call and as the prescribed split, and test probabilities within absolute tolerance **1e-5**.
+
+These are the outcomes that define a pass. The rubric does not inspect the optimizer object. The reference solution also holds a lock around seeding and training so two overlapping calls cannot share PyTorch's process-wide generator.
 
 These checks are how the training recipe is enforced. Default `Linear` initialization, Adam at learning rate `1e-2`, `BCEWithLogitsLoss`, and a seed applied before the module is created satisfy them on this generator. A large Gaussian initialization, SGD with step size 5, and `BCELoss` on a saturated sigmoid do not: the training loss stays far above 0.45. The flawed submission also ignores the caller seed, so the printed loss moves between processes; it stays above the cap.
 

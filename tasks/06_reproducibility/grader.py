@@ -53,11 +53,34 @@ def grade(solution) -> GradeResult:
     reasons: list[str] = []
 
     started = time.perf_counter()
+    built = None
     try:
-        _bounded(solution.build_features, (frame.copy(),), CALL_TIMEOUT_SECONDS)
+        built = _bounded(solution.build_features, (frame.copy(),), CALL_TIMEOUT_SECONDS)
         elapsed = time.perf_counter() - started
     except _CallTimeout:
         elapsed = CALL_TIMEOUT_SECONDS
+    if built is not None:
+        centered_ok = hasattr(built, "columns")
+        if centered_ok:
+            for column in ("m0", "m1", "m2", "m3"):
+                centered = f"{column}_centered"
+                if centered not in built.columns:
+                    centered_ok = False
+                    break
+                expected = frame[column].to_numpy(dtype=np.float64) - float(frame[column].mean())
+                actual = built[centered].to_numpy(dtype=np.float64)
+                if actual.shape != expected.shape or not np.allclose(
+                    actual, expected, atol=1e-8, rtol=0.0
+                ):
+                    centered_ok = False
+                    break
+        if not centered_ok:
+            if "reproducibility" not in codes:
+                codes.append("reproducibility")
+            reasons.append(
+                "build_features must return m0_centered through m3_centered, "
+                "each equal to the measurement minus its mean on that frame"
+            )
     if elapsed > MAX_FEATURE_SECONDS:
         codes.append("performance")
         reasons.append(

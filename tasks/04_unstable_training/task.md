@@ -37,6 +37,9 @@ def run(seed: int = 0) -> dict:
 
 ## Constraints
 
+- `y_prob` is a probability: every value is finite and inside `[0, 1]`.
 - Test accuracy at the 0.5 threshold is at least 0.85.
 - The last-epoch training loss is finite and below 0.45.
-- `run(0)` and a second `run(0)` return test probabilities within absolute tolerance `1e-5`.
+- `run(0)` and a second `run(0)` return the same `test_index` and test probabilities within absolute tolerance `1e-5`.
+
+The grade is the outcomes above. Two calls are serialized inside the reference solution because PyTorch seeding uses one process-wide generator.
