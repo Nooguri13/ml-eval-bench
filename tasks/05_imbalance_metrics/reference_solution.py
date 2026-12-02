@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import numpy as np
 from sklearn.metrics import average_precision_score, precision_score, recall_score
-from sklearn.model_selection import train_test_split
 from xgboost import XGBClassifier
 
 from bench.loader import load_sibling
@@ -50,15 +49,9 @@ def run(seed: int = 0) -> dict:
     data = load_sibling(__file__, "generate_data.py")
     frame = data.generate()
     train_index, test_index = data.prescribed_split(frame, seed)
+    fit_index, val_index = data.prescribed_fit_split(frame, train_index, seed)
     features = frame[FEATURES].to_numpy(dtype=np.float64)
     target = frame["fraud"].to_numpy(dtype=np.int64)
-
-    fit_index, val_index = train_test_split(
-        train_index,
-        test_size=0.20,
-        random_state=seed,
-        stratify=target[train_index],
-    )
     positives = max(int(target[fit_index].sum()), 1)
     negatives = int(fit_index.size - target[fit_index].sum())
     scale_pos_weight = negatives / positives
@@ -88,4 +81,5 @@ def run(seed: int = 0) -> dict:
         "test_index": test_index,
         "y_pred": test_pred,
         "y_prob": np.asarray(test_prob, dtype=np.float64),
+        "model": model,
     }

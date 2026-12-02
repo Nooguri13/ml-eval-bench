@@ -14,7 +14,7 @@ The stack is CPU-only and pinned: scikit-learn, XGBoost, LightGBM, and PyTorch. 
 | `preprocess_leakage` | Mean-encode `employer_id` and scale numerics on the training split only | Fits the target means and `StandardScaler` on the full table, then splits. Test encodings disagree with training-split means (max abs diff 0.667) and the scaled block disagrees with a training-only scaler (max abs diff 0.028) | scikit-learn |
 | `grouped_cv` | Five-fold out-of-fold scores for hospital readmission, with no patient on both sides of a fold | Shuffled `KFold` over visits. All 1500 test rows share a `patient_id` with the training side of their fold | scikit-learn |
 | `unstable_training` | A seeded PyTorch MLP: default `Linear` init, `BCEWithLogitsLoss`, Adam at `1e-2` | `N(0, 8)` initialization, `BCELoss` on a saturated sigmoid, SGD with step size 5, caller seed ignored. The loss stays above 0.45 (one run: 21.3) and this draw's test accuracy was 0.779 | PyTorch |
-| `imbalance_metrics` | Fraud model reported with average precision. Threshold maximizes validation recall at precision ≥ 0.25, with `scale_pos_weight` set | Selects the threshold that maximizes accuracy and reports accuracy. Positive-class recall is 0.294, below the 0.60 floor. The reference reaches recall 0.873 and average precision 0.513 | XGBoost |
+| `imbalance_metrics` | Fraud model reported with average precision. Threshold maximizes validation recall at precision ≥ 0.25, with `scale_pos_weight` set | Selects the threshold that maximizes accuracy on the test labels and reports accuracy. That cutoff is not the validation rule (threshold 0.05), and positive-class recall is 0.294. The reference reaches recall 0.873 and average precision 0.513 | XGBoost |
 | `reproducibility` | Seeded LightGBM regression. Center four columns with a vectorized subtraction. Two `run(0)` calls must match | Recomputes each column sum in a Python loop once per row, and draws an unseeded permutation. Feature build took 4.2s against a 1.0s limit (reference: 0.001s). The two calls disagree | LightGBM |
 
 Reference metrics on the fixed generators: cancellation ROC-AUC 0.776, default ROC-AUC 0.769, readmission out-of-fold ROC-AUC 0.804, inspection accuracy 0.929 with training loss 0.126, fraud recall 0.873 and average precision 0.513, yield R² 0.945.
@@ -72,7 +72,7 @@ This is the contract the runner enforces. Numbers are from one CPU run of `pytho
 | unstable_training | reference | PASS | Accuracy 0.929; final train loss 0.126 |
 | unstable_training | flawed | FAIL `unstable_training` | Loss above 0.45 (one draw: 21.250) and accuracy 0.779 |
 | imbalance_metrics | reference | PASS | Recall 0.873; average precision 0.513 |
-| imbalance_metrics | flawed | FAIL `metric_misuse` | Primary metric `accuracy`; recall 0.294 |
+| imbalance_metrics | flawed | FAIL `metric_misuse` | Primary metric `accuracy`; predictions are not the validation rule; recall 0.294 |
 | reproducibility | reference | PASS | Feature build 0.001s; R² 0.945; two calls match |
 | reproducibility | flawed | FAIL `performance`, `reproducibility` | Feature build ~4.2s; two calls disagree |
 
@@ -97,7 +97,7 @@ Several tasks grade the split or the preprocessor directly, because a leaked sco
 - Employer encodings are compared to training-split target means with absolute tolerance `1e-8`. The returned scaled numeric block is compared to a `StandardScaler` fit on the training rows only, and logistic regression is refit on that returned matrix to confirm it is what produced `y_prob`.
 - Grouped folds are checked for patient overlap and for covering each row once. The out-of-fold AUC floor only rejects a model that did not fit.
 - The inspection MLP is graded on recomputed accuracy, a finite loss under 0.45, and agreement of two `run(0)` calls within `1e-5`. Those outcomes are how the learning rate, initialization, and seed are enforced.
-- Fraud decisions are graded on recall, average precision, and the metric name. Accuracy is available to the submission and is the wrong objective.
+- Fraud decisions are graded on recall, average precision, and the metric name. The hard predictions must be the validation rule (precision at least 0.25, then highest recall) applied to the fitted model's own probabilities. Accuracy is available to the submission and is the wrong objective, including when the cutoff is chosen on the test labels.
 - The yield task times `build_features` on the generated table and compares two seeded runs. R² is recomputed from `yield_kg` at the returned test index.
 
 Data generators use `numpy.random.Generator` with seed 0. Estimators take `random_state` or `manual_seed` from `run(seed)`. Native libraries are asked for one thread (`n_jobs=1`, `torch.set_num_threads(1)`, and the `OMP_NUM_THREADS` default in `bench/__init__.py`). The reproducibility task checks seeding directly.

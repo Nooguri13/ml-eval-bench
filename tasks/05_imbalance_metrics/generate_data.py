@@ -65,6 +65,23 @@ def prescribed_split(df: pd.DataFrame, seed: int = 0) -> tuple[np.ndarray, np.nd
     return train_index.astype(np.int64), test_index.astype(np.int64)
 
 
+def prescribed_fit_split(
+    df: pd.DataFrame,
+    train_index: np.ndarray,
+    seed: int = 0,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Stratified 80/20 cut of the training rows. The 20% is validation only."""
+
+    target = df[TARGET].to_numpy()
+    fit_index, val_index = train_test_split(
+        np.asarray(train_index, dtype=np.int64),
+        test_size=0.20,
+        random_state=seed,
+        stratify=target[train_index],
+    )
+    return fit_index.astype(np.int64), val_index.astype(np.int64)
+
+
 def main() -> None:
     frame = generate()
     out = Path(__file__).resolve().parent / "data" / "dataset.csv"

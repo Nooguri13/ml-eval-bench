@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
-from sklearn.metrics import average_precision_score, recall_score
+from sklearn.metrics import average_precision_score, precision_score, recall_score
 
 from bench.checks import as_1d_float, as_1d_int
 from bench.loader import load_sibling
@@ -16,6 +16,27 @@ EXPECTED_FAILURE_CODES = ["metric_misuse"]
 
 MIN_RECALL = 0.60
 MIN_AVERAGE_PRECISION = 0.40
+MIN_PRECISION = 0.25
+
+
+def _validation_threshold(y_true: np.ndarray, y_prob: np.ndarray) -> float:
+    """Highest recall on {0.05, ..., 0.95} with precision >= 0.25.
+
+    Ties keep the smaller threshold. Labels must be the validation split.
+    """
+
+    best_threshold = 0.05
+    best_recall = -1.0
+    for threshold in np.round(np.arange(0.05, 1.0, 0.05), 2):
+        predicted = (y_prob >= threshold).astype(np.int64)
+        if int(predicted.sum()) == 0:
+            continue
+        precision = float(precision_score(y_true, predicted, zero_division=0))
+        recall = float(recall_score(y_true, predicted, zero_division=0))
+        if precision >= MIN_PRECISION and recall > best_recall:
+            best_recall = recall
+            best_threshold = float(threshold)
+    return best_threshold
 
 
 def _mark(codes: list[str], reasons: list[str], reason: str) -> None:
@@ -47,6 +68,42 @@ def grade(solution) -> GradeResult:
             f"primary metric is {name!r}; this task requires average_precision. "
             "Accuracy tracks the majority class when fraud is rare",
         )
+
+    model = out.get("model")
+    train_index, _ = data.prescribed_split(frame, 0)
+    _, val_index = data.prescribed_fit_split(frame, train_index, 0)
+    features = frame[data.FEATURE_COLUMNS].to_numpy(dtype=np.float64)
+    if model is None or not hasattr(model, "predict_proba"):
+        _mark(
+            codes,
+            reasons,
+            "return the fitted classifier. The threshold is read from its "
+            "validation probabilities, not from a reported cutoff",
+        )
+    else:
+        val_prob = np.asarray(model.predict_proba(features[val_index])[:, 1], dtype=np.float64)
+        model_test_prob = np.asarray(
+            model.predict_proba(features[expected_test])[:, 1],
+            dtype=np.float64,
+        )
+        legal_threshold = _validation_threshold(target[val_index], val_prob)
+        legal_pred = (model_test_prob >= legal_threshold).astype(np.int64)
+        if y_prob.shape != model_test_prob.shape or not np.allclose(
+            y_prob, model_test_prob, atol=1e-6, rtol=0.0
+        ):
+            _mark(
+                codes,
+                reasons,
+                "y_prob does not match the fitted model's probabilities on the test split",
+            )
+        elif y_pred.shape != legal_pred.shape or not np.array_equal(y_pred, legal_pred):
+            _mark(
+                codes,
+                reasons,
+                f"y_pred is not the validation rule at threshold {legal_threshold:.2f} "
+                "(precision at least 0.25, then highest recall, ties keep the "
+                "smaller threshold). Choose that cutoff on the validation split only",
+            )
 
     recall = float("nan")
     average_precision = float("nan")

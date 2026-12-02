@@ -29,8 +29,10 @@ def run(seed: int = 0) -> dict:
     primary_metric_name: the string "average_precision"
     primary_metric_value: average precision of y_prob against the test labels
     test_index: positional indices from prescribed_split, same order
-    y_prob: P(fraud = 1) on the test rows
+    y_prob: P(fraud = 1) on the test rows, equal to model.predict_proba
     y_pred: hard 0/1 decisions at the validation-chosen threshold
+    model: the fitted XGBClassifier. The grader recomputes the threshold
+        from this model's probabilities on the prescribed validation split
     """
 ```
 
@@ -40,3 +42,4 @@ def run(seed: int = 0) -> dict:
 - Test average precision is at least 0.40.
 - Positive-class recall at the chosen threshold is at least 0.60.
 - The reported primary metric value matches the recomputed average precision within `1e-6`.
+- `y_pred` must equal the hard decisions at the threshold the validation rule selects from `model.predict_proba` on the prescribed validation split. A cutoff chosen on the test labels does not pass, even when recall and average precision clear their floors.

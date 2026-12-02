@@ -61,4 +61,5 @@ def run(seed: int = 0) -> dict:
         "test_index": test_index,
         "y_pred": best_pred.astype(np.int64),
         "y_prob": np.asarray(test_prob, dtype=np.float64),
+        "model": model,
     }

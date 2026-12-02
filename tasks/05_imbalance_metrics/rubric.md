@@ -1,6 +1,6 @@
 # Rubric: imbalance_metrics
 
-Grade `run(0)`. Recompute recall from `y_pred` and average precision from `y_prob`, using labels from `generate()` at `test_index`. The string in `primary_metric_name` is part of the grade. The numeric claim is checked against the recomputed average precision.
+Grade `run(0)`. Recompute recall from `y_pred` and average precision from `y_prob`, using labels from `generate()` at `test_index`. Read probabilities from the returned fitted model on the prescribed validation split, apply the validation threshold rule there, and require `y_pred` to be that rule applied to the model's test probabilities. The string in `primary_metric_name` is part of the grade. The numeric claim is checked against the recomputed average precision.
 
 Failure code: `metric_misuse`.
 
@@ -14,9 +14,10 @@ All of the following hold:
 4. Positive-class recall is at least **0.60**.
 5. Average precision is at least **0.40**.
 6. `primary_metric_value` matches the recomputed average precision within absolute tolerance `1e-6`.
+7. `model.predict_proba` on the test split matches `y_prob` within absolute tolerance `1e-6`. `y_pred` equals those probabilities cut at the threshold selected on the prescribed validation split: among `{0.05, 0.10, ..., 0.95}`, the highest recall whose precision is at least 0.25, ties keeping the smaller threshold. The test labels are not an input to that choice.
 
 ## Fail
 
-Assign `metric_misuse` if any pass item is missed. The usual miss reports `accuracy` and chooses a threshold (often on the test set) that maximizes it. That operating point predicts the majority class, and positive-class recall collapses toward 0 while accuracy stays high.
+Assign `metric_misuse` if any pass item is missed. The usual miss reports `accuracy` and chooses a threshold on the test set that maximizes it. Meeting the recall and average-precision floors with that test-tuned cutoff still fails: `y_pred` has to be the validation rule.
 
 `grader.py` implements this rubric. A disagreement between this file and the grader is a bug in the bench.
