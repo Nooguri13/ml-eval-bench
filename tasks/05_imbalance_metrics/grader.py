@@ -17,6 +17,7 @@ EXPECTED_FAILURE_CODES = ["metric_misuse"]
 MIN_RECALL = 0.60
 MIN_AVERAGE_PRECISION = 0.40
 MIN_PRECISION = 0.25
+HELD_OUT_ATOL = 1e-5
 
 
 def _validation_threshold(y_true: np.ndarray, y_prob: np.ndarray) -> float:
@@ -37,6 +38,16 @@ def _validation_threshold(y_true: np.ndarray, y_prob: np.ndarray) -> float:
             best_recall = recall
             best_threshold = float(threshold)
     return best_threshold
+
+
+def _spike(frame, rows, columns: list[str]):
+    spiked = frame.copy()
+    spiked.loc[np.asarray(rows, dtype=np.int64), columns] = 1.0e6
+    return spiked
+
+
+def _model_test_prob(model, features: np.ndarray, test_index: np.ndarray) -> np.ndarray:
+    return np.asarray(model.predict_proba(features[test_index])[:, 1], dtype=np.float64)
 
 
 def _mark(codes: list[str], reasons: list[str], reason: str) -> None:
@@ -104,6 +115,44 @@ def grade(solution) -> GradeResult:
                 "(precision at least 0.25, then highest recall, ties keep the "
                 "smaller threshold). Choose that cutoff on the validation split only",
             )
+        base_prob = _model_test_prob(model, features, expected_test)
+        fit_index, _ = data.prescribed_fit_split(frame, train_index, 0)
+        held_out = (
+            ("test", expected_test),
+            ("validation", val_index),
+        )
+        for split_name, rows in held_out:
+            altered = solution.run(0, frame=_spike(frame, rows, data.FEATURE_COLUMNS))
+            altered_model = altered.get("model")
+            if altered_model is None or not hasattr(altered_model, "predict_proba"):
+                _mark(
+                    codes,
+                    reasons,
+                    f"run(frame=...) did not return a fitted model after the {split_name} rows changed",
+                )
+                break
+            altered_prob = _model_test_prob(altered_model, features, expected_test)
+            if not np.allclose(base_prob, altered_prob, atol=HELD_OUT_ATOL, rtol=0.0):
+                _mark(
+                    codes,
+                    reasons,
+                    f"the fitted model changes when {split_name} rows are altered, "
+                    "so those held-out rows were part of the fit. Fit only on the "
+                    "rows left after the validation holdout",
+                )
+        fit_altered = solution.run(0, frame=_spike(frame, fit_index, data.FEATURE_COLUMNS))
+        fit_model = fit_altered.get("model")
+        if fit_model is None or not hasattr(fit_model, "predict_proba"):
+            _mark(codes, reasons, "run(frame=...) did not return a fitted model")
+        else:
+            fit_prob = _model_test_prob(fit_model, features, expected_test)
+            if np.allclose(base_prob, fit_prob, atol=HELD_OUT_ATOL, rtol=0.0):
+                _mark(
+                    codes,
+                    reasons,
+                    "changing the prescribed fit rows did not change the model, "
+                    "so run() did not train on the frame it was given",
+                )
 
     recall = float("nan")
     average_precision = float("nan")

@@ -72,6 +72,9 @@ def grade(solution) -> GradeResult:
             continue
         if np.intersect1d(train_index, test_index).size:
             folds_ok = False
+        complement = np.setdiff1d(np.arange(n_rows), test_index, assume_unique=True)
+        if not np.array_equal(np.sort(train_index), complement):
+            folds_ok = False
         seen[test_index] += 1
         shared = np.intersect1d(patient[train_index], patient[test_index])
         if shared.size:
@@ -82,8 +85,9 @@ def grade(solution) -> GradeResult:
         _mark(
             codes,
             reasons,
-            "folds must cover every row exactly once, with no index shared "
-            "by the train and test side of the same fold",
+            "folds must cover every row exactly once. Each fold's training "
+            "indices must be every row outside that fold's test indices, with "
+            "no index on both sides",
         )
     if overlap_rows > 0:
         _mark(

@@ -15,6 +15,7 @@ All of the following hold:
 5. Average precision is at least **0.40**.
 6. `primary_metric_value` matches the recomputed average precision within absolute tolerance `1e-6`.
 7. `model.predict_proba` on the test split matches `y_prob` within absolute tolerance `1e-6`. `y_pred` equals those probabilities cut at the threshold selected on the prescribed validation split: among `{0.05, 0.10, ..., 0.95}`, the highest recall whose precision is at least 0.25, ties keeping the smaller threshold. The test labels are not an input to that choice.
+8. Replacing the features of the test rows, or of the validation rows, with a large constant and calling `run(frame=...)` again leaves the model's probabilities on the original test features unchanged within absolute tolerance `1e-5`. The booster was fit only on the prescribed fit rows. Changing those fit rows must change the model, which confirms `run` trained on the frame it was given.
 
 ## Fail
 

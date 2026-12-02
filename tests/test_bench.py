@@ -11,7 +11,7 @@ import pandas as pd
 import pytest
 
 from bench.loader import load_module
-from bench.runner import discover, grade_task
+from bench.runner import Task, _grade_solution, discover, grade_task
 
 ROOT = Path(__file__).resolve().parent.parent
 TASKS = discover()
@@ -73,6 +73,24 @@ def test_flawed_fails_for_intended_reason(task, graded):
     flawed = next(row for row in graded[task.task_id] if row.solution == "flawed")
     assert flawed.status == "FAIL", flawed.detail
     assert flawed.failure_codes == list(task.expected_failure_codes)
+
+
+def test_import_error_becomes_a_failed_grade(tmp_path):
+    folder = tmp_path / "broken"
+    folder.mkdir()
+    (folder / "grader.py").write_text("raise RuntimeError('grader import failed')\n", encoding="utf-8")
+    (folder / "reference_solution.py").write_text("def run(seed=0):\n    return {}\n", encoding="utf-8")
+    task = Task(
+        task_id="broken",
+        title="broken",
+        library="none",
+        folder=folder,
+        expected_failure_codes=("error",),
+    )
+    result = _grade_solution(task, "reference")
+    assert result.passed is False
+    assert result.failure_codes == ["error"]
+    assert result.reasons[0].startswith("RuntimeError:")
 
 
 def test_thread_caps_overwrite_existing_environment():

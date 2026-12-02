@@ -65,18 +65,25 @@ def task_by_id(task_id: str) -> Task:
     return matches[0]
 
 
+def _error_result(exc: Exception) -> GradeResult:
+    return GradeResult(
+        passed=False,
+        failure_codes=["error"],
+        reasons=[f"{type(exc).__name__}: {exc}"],
+        metrics={},
+    )
+
+
 def _grade_solution(task: Task, solution_name: str) -> GradeResult:
-    grader = load_module(task.folder / "grader.py")
-    solution = load_module(task.folder / f"{solution_name}_solution.py")
+    try:
+        grader = load_module(task.folder / "grader.py")
+        solution = load_module(task.folder / f"{solution_name}_solution.py")
+    except Exception as exc:  # noqa: BLE001 — a broken import is a failed grade
+        return _error_result(exc)
     try:
         result = grader.grade(solution)
     except Exception as exc:  # noqa: BLE001 — a crashed submission is a failed grade
-        result = GradeResult(
-            passed=False,
-            failure_codes=["error"],
-            reasons=[f"{type(exc).__name__}: {exc}"],
-            metrics={},
-        )
+        return _error_result(exc)
     if not isinstance(result, GradeResult):
         raise TypeError(f"{task.task_id} grader returned {type(result).__name__}")
     return result

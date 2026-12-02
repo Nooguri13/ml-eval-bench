@@ -45,9 +45,12 @@ def best_recall_threshold(y_true: np.ndarray, y_prob: np.ndarray) -> float:
     return best_threshold
 
 
-def run(seed: int = 0) -> dict:
+def run(seed: int = 0, frame=None) -> dict:
     data = load_sibling(__file__, "generate_data.py")
-    frame = data.generate()
+    if frame is None:
+        frame = data.generate()
+    else:
+        frame = frame.copy()
     train_index, test_index = data.prescribed_split(frame, seed)
     fit_index, val_index = data.prescribed_fit_split(frame, train_index, seed)
     features = frame[FEATURES].to_numpy(dtype=np.float64)

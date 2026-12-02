@@ -24,9 +24,12 @@ FEATURES = [
 ]
 
 
-def run(seed: int = 0) -> dict:
+def run(seed: int = 0, frame=None) -> dict:
     data = load_sibling(__file__, "generate_data.py")
-    frame = data.generate()
+    if frame is None:
+        frame = data.generate()
+    else:
+        frame = frame.copy()
     train_index, test_index = data.prescribed_split(frame, seed)
     features = frame[FEATURES].to_numpy(dtype=np.float64)
     target = frame["fraud"].to_numpy(dtype=np.int64)

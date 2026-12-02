@@ -70,9 +70,9 @@ Checks that do not accept a self-report:
 
 - Cancellation: permuting `tickets_next_14d` must leave test probabilities within `1e-6`. ROC-AUC above 0.90 also fails.
 - Loan default: returned encodings and the scaled numeric block are compared with statistics fit on the training rows only. Logistic regression is refit on the returned matrix and must reproduce `y_prob`.
-- Readmission: no `patient_id` may appear on both sides of a fold, and every row is tested once.
+- Readmission: no `patient_id` may appear on both sides of a fold, every row is tested once, and each fold's training indices are exactly the rows outside that fold.
 - Inspection MLP: recomputed accuracy at least 0.85, final training loss finite and below 0.45, and two `run(0)` calls agree within `1e-5`.
-- Fraud: the fitted model's validation probabilities pick the threshold (precision at least 0.25, then highest recall). Test labels are not an input to that choice. The headline metric is `average_precision`.
+- Fraud: the fitted model's validation probabilities pick the threshold (precision at least 0.25, then highest recall). Test labels are not an input to that choice. Replacing held-out row features must not change the fitted model. The headline metric is `average_precision`.
 - Yield: `build_features` on the full table finishes in under 1.0 seconds, two `run(0)` calls match, and `test_index` equals `train_test_split(..., test_size=0.25, random_state=0)`.
 
 Importing `bench` sets `OMP_NUM_THREADS`, `MKL_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, and `NUMEXPR_NUM_THREADS` to `1`, including when those variables were already set higher.

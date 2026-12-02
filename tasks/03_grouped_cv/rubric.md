@@ -9,7 +9,7 @@ Failure code: `group_leakage`.
 All of the following hold:
 
 1. `features_used` is exactly `{age, labs_score, prior_visits, comorbidity_count, med_count}`.
-2. There are 5 folds. Each row appears in exactly one test fold. A fold's train and test indices do not overlap, stay inside the table, and contain no duplicates.
+2. There are 5 folds. Each row appears in exactly one test fold. A fold's train and test indices do not overlap, stay inside the table, and contain no duplicates. The training indices of a fold are exactly the rows that are not in that fold's test indices.
 3. For every fold, no `patient_id` appears on both sides. Equivalently, the number of test rows whose patient also appears in that fold's training rows is **0**.
 4. `oof_prob` is a finite probability for every row, and out-of-fold ROC-AUC is at least **0.70**.
 
