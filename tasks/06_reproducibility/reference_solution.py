@@ -10,7 +10,6 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 from lightgbm import LGBMRegressor
-from sklearn.model_selection import train_test_split
 
 from bench.loader import load_sibling
 
@@ -27,10 +26,7 @@ def build_features(frame: pd.DataFrame) -> pd.DataFrame:
 def run(seed: int = 0) -> dict:
     data = load_sibling(__file__, "generate_data.py")
     frame = data.generate()
-    index = np.arange(len(frame))
-    train_index, test_index = train_test_split(index, test_size=0.25, random_state=seed)
-    train_index = np.asarray(train_index, dtype=np.int64)
-    test_index = np.asarray(test_index, dtype=np.int64)
+    train_index, test_index = data.prescribed_split(frame, seed)
 
     train_frame = build_features(frame.iloc[train_index].reset_index(drop=True))
     means = frame.iloc[train_index][MEASURE_COLUMNS].mean()

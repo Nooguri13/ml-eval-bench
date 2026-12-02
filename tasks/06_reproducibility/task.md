@@ -19,7 +19,7 @@ Running the module as a script writes `data/dataset.csv`. The solution should ca
 
 In `run`:
 
-1. Split 75/25 with `train_test_split(..., test_size=0.25, random_state=seed)`.
+1. Split 75/25 with `prescribed_split(frame, seed)`, which is `train_test_split(..., test_size=0.25, random_state=seed)`. Keep the index order that function returns. Do not sort it.
 2. Call `build_features` on the training rows.
 3. Apply the **training** column means to the test rows. Do not recompute means on the test rows.
 4. Fit `LGBMRegressor` on the raw measurements plus the centered columns. Use `random_state=seed`, `n_jobs=1`, `deterministic=True`, `force_row_wise=True`, `verbose=-1`, `subsample=1.0`, `colsample_bytree=1.0`. About 80 trees is enough.
@@ -33,7 +33,7 @@ def build_features(frame: pd.DataFrame) -> pd.DataFrame:
 def run(seed: int = 0) -> dict:
     """Return test_index, y_true, and y_pred.
 
-    test_index is the positional test index from the seeded split.
+    test_index is the positional test index from prescribed_split, same order.
     y_true is yield_kg at those rows.
     y_pred is the booster's prediction, same order.
     """

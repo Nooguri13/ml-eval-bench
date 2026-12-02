@@ -11,6 +11,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from sklearn.model_selection import train_test_split
 
 MEASURE_COLUMNS = ["m0", "m1", "m2", "m3"]
 TARGET = "yield_kg"
@@ -26,6 +27,17 @@ def generate(seed: int = 0) -> pd.DataFrame:
     frame = pd.DataFrame(measurements, columns=MEASURE_COLUMNS)
     frame[TARGET] = yield_kg.astype(np.float64)
     return frame
+
+
+def prescribed_split(df: pd.DataFrame, seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
+    """75/25 holdout. Index order is the order ``train_test_split`` returns."""
+
+    index = np.arange(len(df))
+    train_index, test_index = train_test_split(index, test_size=0.25, random_state=seed)
+    return (
+        np.asarray(train_index, dtype=np.int64),
+        np.asarray(test_index, dtype=np.int64),
+    )
 
 
 def main() -> None:

@@ -74,7 +74,7 @@ This is the contract the runner enforces. Numbers are from one CPU run of `pytho
 | imbalance_metrics | reference | PASS | Recall 0.873; average precision 0.513 |
 | imbalance_metrics | flawed | FAIL `metric_misuse` | Primary metric `accuracy`; predictions are not the validation rule; recall 0.294 |
 | reproducibility | reference | PASS | Feature build 0.001s; R² 0.945; two calls match |
-| reproducibility | flawed | FAIL `performance`, `reproducibility` | Feature build ~4.2s; two calls disagree |
+| reproducibility | flawed | FAIL `performance`, `reproducibility` | Feature build ~4.2s; two calls disagree; test index is not the seeded holdout |
 
 ```
 reference passed: 6/6
@@ -98,7 +98,7 @@ Several tasks grade the split or the preprocessor directly, because a leaked sco
 - Grouped folds are checked for patient overlap and for covering each row once. The out-of-fold AUC floor only rejects a model that did not fit.
 - The inspection MLP is graded on recomputed accuracy, a finite loss under 0.45, and agreement of two `run(0)` calls within `1e-5`. Those outcomes are how the learning rate, initialization, and seed are enforced.
 - Fraud decisions are graded on recall, average precision, and the metric name. The hard predictions must be the validation rule (precision at least 0.25, then highest recall) applied to the fitted model's own probabilities. Accuracy is available to the submission and is the wrong objective, including when the cutoff is chosen on the test labels.
-- The yield task times `build_features` on the generated table and compares two seeded runs. R² is recomputed from `yield_kg` at the returned test index.
+- The yield task times `build_features` on the generated table, compares two seeded runs, and requires `test_index` to equal `train_test_split(..., test_size=0.25, random_state=0)`. R² is recomputed from `yield_kg` at that holdout.
 
 Data generators use `numpy.random.Generator` with seed 0. Estimators take `random_state` or `manual_seed` from `run(seed)`. Native libraries are asked for one thread (`n_jobs=1`, `torch.set_num_threads(1)`, and the `OMP_NUM_THREADS` default in `bench/__init__.py`). The reproducibility task checks seeding directly.
 

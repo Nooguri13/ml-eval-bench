@@ -55,6 +55,14 @@ def grade(solution) -> GradeResult:
             "two run(0) calls disagree. Seed the row permutation and LightGBM "
             "(random_state, n_jobs=1, deterministic=True, force_row_wise=True)"
         )
+    _, expected_test = data.prescribed_split(frame, 0)
+    if not np.array_equal(test_index, expected_test):
+        if "reproducibility" not in codes:
+            codes.append("reproducibility")
+        reasons.append(
+            "test_index is not train_test_split(..., test_size=0.25, random_state=0). "
+            "A holdout that is only stable across calls is not the prescribed split"
+        )
 
     r2 = float("nan")
     in_range = (
