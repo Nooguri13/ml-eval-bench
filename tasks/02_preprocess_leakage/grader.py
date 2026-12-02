@@ -40,17 +40,36 @@ def _expected_encoding(
     employer_train: np.ndarray,
     y_train: np.ndarray,
     employer_out: np.ndarray,
+    *,
+    on_train: bool,
 ) -> np.ndarray:
-    frame = pd.DataFrame(
-        {
-            "employer_id": np.asarray(employer_train, dtype=np.int64),
-            "y": np.asarray(y_train, dtype=np.float64),
-        }
-    )
-    means = frame.groupby("employer_id", sort=False)["y"].mean()
-    base_rate = float(frame["y"].mean())
-    encoded = pd.Series(np.asarray(employer_out, dtype=np.int64)).map(means)
-    return encoded.fillna(base_rate).to_numpy(dtype=np.float64)
+    """Test rows use the full training-category mean.
+
+    Training rows use the mean of the other training rows in that category.
+    A category with one training row gets the mean of every other training label.
+    """
+
+    employer_train = np.asarray(employer_train, dtype=np.int64)
+    y_train = np.asarray(y_train, dtype=np.float64)
+    employer_out = np.asarray(employer_out, dtype=np.int64)
+    frame = pd.DataFrame({"employer_id": employer_train, "y": y_train})
+    stats = frame.groupby("employer_id", sort=False)["y"].agg(["sum", "count"])
+    if not on_train:
+        means = stats["sum"] / stats["count"]
+        base_rate = float(y_train.mean())
+        encoded = pd.Series(employer_out).map(means)
+        return encoded.fillna(base_rate).to_numpy(dtype=np.float64)
+
+    cat_sum = pd.Series(employer_out).map(stats["sum"]).to_numpy(dtype=np.float64)
+    cat_count = pd.Series(employer_out).map(stats["count"]).to_numpy(dtype=np.float64)
+    encoded = np.empty(employer_out.shape[0], dtype=np.float64)
+    multi = cat_count > 1
+    encoded[multi] = (cat_sum[multi] - y_train[multi]) / (cat_count[multi] - 1.0)
+    single = ~multi
+    total = float(y_train.sum())
+    others = max(y_train.shape[0] - 1, 1)
+    encoded[single] = (total - y_train[single]) / others
+    return encoded
 
 
 def _usable(index: np.ndarray, n_rows: int) -> bool:
@@ -59,6 +78,40 @@ def _usable(index: np.ndarray, n_rows: int) -> bool:
     if int(index.min()) < 0 or int(index.max()) >= n_rows:
         return False
     return len(np.unique(index)) == index.size
+
+
+def _check_seed(solution, data, frame, seed: int, codes: list[str], reasons: list[str]) -> None:
+    """Confirm a nonzero seed follows the prescribed split and encoding rules."""
+
+    out = solution.run(seed)
+    train_index = as_1d_int(out["train_index"], "train_index")
+    test_index = as_1d_int(out["test_index"], "test_index")
+    expected_train, expected_test = data.prescribed_split(frame, seed)
+    if not (
+        np.array_equal(train_index, expected_train) and np.array_equal(test_index, expected_test)
+    ):
+        _mark(codes, reasons, f"train/test indices for seed {seed} are not the prescribed split")
+        return
+    employer = frame["employer_id"].to_numpy(dtype=np.int64)
+    target = frame["default"].to_numpy(dtype=np.int64)
+    numbers = frame[NUMERIC].to_numpy(dtype=np.float64)
+    encoding = as_1d_float(out["test_employer_encoding"], "test_employer_encoding")
+    train_encoding = as_1d_float(out["train_employer_encoding"], "train_employer_encoding")
+    expected_test_encoding = _expected_encoding(
+        employer[train_index], target[train_index], employer[test_index], on_train=False
+    )
+    expected_train_encoding = _expected_encoding(
+        employer[train_index], target[train_index], employer[train_index], on_train=True
+    )
+    if not (
+        np.allclose(encoding, expected_test_encoding, atol=ENCODING_ATOL, rtol=0.0)
+        and np.allclose(train_encoding, expected_train_encoding, atol=ENCODING_ATOL, rtol=0.0)
+    ):
+        _mark(codes, reasons, f"employer encodings for seed {seed} do not match that split")
+    test_scaled = np.asarray(out["test_scaled_numeric"], dtype=np.float64)
+    expected_scaled = StandardScaler().fit(numbers[train_index]).transform(numbers[test_index])
+    if not np.allclose(test_scaled, expected_scaled, atol=SCALED_ATOL, rtol=0.0):
+        _mark(codes, reasons, f"scaled numerics for seed {seed} were not fit on that training split")
 
 
 def grade(solution) -> GradeResult:
@@ -104,11 +157,13 @@ def grade(solution) -> GradeResult:
             employer[train_index],
             target[train_index],
             employer[test_index],
+            on_train=False,
         )
         expected_train_encoding = _expected_encoding(
             employer[train_index],
             target[train_index],
             employer[train_index],
+            on_train=True,
         )
         test_gap = float(np.max(np.abs(encoding - expected_test_encoding)))
         train_gap = float(np.max(np.abs(train_encoding - expected_train_encoding)))
@@ -116,10 +171,11 @@ def grade(solution) -> GradeResult:
             _mark(
                 codes,
                 reasons,
-                "employer_mean does not match training-split target means "
+                "employer_mean does not match the training-split encoding "
                 f"(test max abs diff {test_gap:.4f}, train max abs diff {train_gap:.4f}). "
-                "Fit the encoding on the training rows only; unseen employers get "
-                "the training base rate",
+                "Test rows use the training-category mean. Training rows leave "
+                "themselves out of that mean; a singleton uses the mean of the other "
+                "training labels",
             )
     else:
         _mark(codes, reasons, "employer encodings are misaligned with the split indices")
@@ -177,6 +233,8 @@ def grade(solution) -> GradeResult:
                 _mark(codes, reasons, f"test ROC-AUC {auc:.3f} is below {MIN_AUC:.2f}")
     else:
         _mark(codes, reasons, "y_prob is missing, non-finite, or misaligned with the test split")
+
+    _check_seed(solution, data, frame, 1, codes, reasons)
 
     metrics: dict[str, float] = {}
     if np.isfinite(auc):

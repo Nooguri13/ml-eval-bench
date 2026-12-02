@@ -8,7 +8,7 @@ Failure codes, in this order when both apply: `performance`, then `reproducibili
 
 All of the following hold:
 
-1. `build_features(generate())` finishes in under **1.0** seconds.
+1. `build_features(generate())` finishes in under **1.0** seconds. A call that is still running after **60** seconds is stopped and fails this check. `run(0)` has the same cap.
 2. The two `run(0)` calls return the same `test_index` and predictions within absolute tolerance **1e-6**.
 3. `test_index` equals `prescribed_split(generate(), 0)` in the same order. A different holdout that happens to be stable still fails.
 4. `y_true` matches `yield_kg` at `test_index`, predictions are finite, and test R^2 is at least **0.75**.

@@ -8,7 +8,7 @@ Failure code: `unstable_training`.
 
 All of the following hold:
 
-1. `test_index` equals the test half of `prescribed_split(generate(), 0)`.
+1. `test_index` equals the test half of `prescribed_split(generate(), 0)`, and returned `y_test` equals `pass_fail` at those rows.
 2. Test accuracy at threshold 0.5 is at least **0.85**.
 3. `final_train_loss` is finite and strictly below **0.45**.
 4. A second `run(0)` returns test probabilities within absolute tolerance **1e-5** of the first call.

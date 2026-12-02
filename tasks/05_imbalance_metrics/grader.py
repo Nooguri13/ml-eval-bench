@@ -20,13 +20,13 @@ MIN_PRECISION = 0.25
 HELD_OUT_ATOL = 1e-5
 
 
-def _validation_threshold(y_true: np.ndarray, y_prob: np.ndarray) -> float:
+def _validation_threshold(y_true: np.ndarray, y_prob: np.ndarray) -> float | None:
     """Highest recall on {0.05, ..., 0.95} with precision >= 0.25.
 
-    Ties keep the smaller threshold. Labels must be the validation split.
+    Ties keep the smaller threshold. Returns None when no cutoff qualifies.
     """
 
-    best_threshold = 0.05
+    best_threshold: float | None = None
     best_recall = -1.0
     for threshold in np.round(np.arange(0.05, 1.0, 0.05), 2):
         predicted = (y_prob >= threshold).astype(np.int64)
@@ -54,6 +54,51 @@ def _mark(codes: list[str], reasons: list[str], reason: str) -> None:
     if "metric_misuse" not in codes:
         codes.append("metric_misuse")
     reasons.append(reason)
+
+
+def _check_seed(solution, data, frame, features, target, seed: int, codes, reasons) -> None:
+    """A nonzero seed must use that seed's split, class weight, and validation rule."""
+
+    out = solution.run(seed)
+    test_index = as_1d_int(out["test_index"], "test_index")
+    _, expected_test = data.prescribed_split(frame, seed)
+    if not np.array_equal(test_index, expected_test):
+        _mark(codes, reasons, f"test_index for seed {seed} is not the prescribed split")
+        return
+    model = out.get("model")
+    if model is None or not hasattr(model, "predict_proba"):
+        _mark(codes, reasons, f"seed {seed} did not return a fitted model")
+        return
+    train_index, _ = data.prescribed_split(frame, seed)
+    fit_index, val_index = data.prescribed_fit_split(frame, train_index, seed)
+    positives = int(target[fit_index].sum())
+    required_weight = (fit_index.size - positives) / max(positives, 1)
+    actual_weight = model.get_params().get("scale_pos_weight")
+    if actual_weight is None or not np.isclose(
+        float(actual_weight), required_weight, rtol=0.0, atol=1e-6
+    ):
+        _mark(
+            codes,
+            reasons,
+            f"scale_pos_weight for seed {seed} is {actual_weight}, "
+            f"expected {required_weight:.6f}",
+        )
+    val_prob = np.asarray(model.predict_proba(features[val_index])[:, 1], dtype=np.float64)
+    legal_threshold = _validation_threshold(target[val_index], val_prob)
+    if legal_threshold is None:
+        _mark(codes, reasons, f"seed {seed} has no validation threshold with precision >= 0.25")
+        return
+    legal_pred = (
+        np.asarray(model.predict_proba(features[expected_test])[:, 1], dtype=np.float64)
+        >= legal_threshold
+    ).astype(np.int64)
+    y_pred = as_1d_int(out["y_pred"], "y_pred")
+    if not np.array_equal(y_pred, legal_pred):
+        _mark(
+            codes,
+            reasons,
+            f"y_pred for seed {seed} is not the validation rule at threshold {legal_threshold:.2f}",
+        )
 
 
 def grade(solution) -> GradeResult:
@@ -98,8 +143,32 @@ def grade(solution) -> GradeResult:
             dtype=np.float64,
         )
         legal_threshold = _validation_threshold(target[val_index], val_prob)
-        legal_pred = (model_test_prob >= legal_threshold).astype(np.int64)
-        if y_prob.shape != model_test_prob.shape or not np.allclose(
+        fit_rows, _ = data.prescribed_fit_split(frame, train_index, 0)
+        positives = int(target[fit_rows].sum())
+        required_weight = (fit_rows.size - positives) / max(positives, 1)
+        actual_weight = model.get_params().get("scale_pos_weight")
+        if actual_weight is None or not np.isclose(
+            float(actual_weight), required_weight, rtol=0.0, atol=1e-6
+        ):
+            _mark(
+                codes,
+                reasons,
+                f"scale_pos_weight is {actual_weight}, expected {required_weight:.6f} "
+                "from the negative/positive ratio on the fit rows",
+            )
+        if legal_threshold is None:
+            _mark(
+                codes,
+                reasons,
+                "no validation threshold has precision at least 0.25, so there is "
+                "no eligible operating point",
+            )
+            legal_pred = None
+        else:
+            legal_pred = (model_test_prob >= legal_threshold).astype(np.int64)
+        if legal_pred is None:
+            pass
+        elif y_prob.shape != model_test_prob.shape or not np.allclose(
             y_prob, model_test_prob, atol=1e-6, rtol=0.0
         ):
             _mark(
@@ -194,6 +263,8 @@ def grade(solution) -> GradeResult:
                     )
     else:
         _mark(codes, reasons, "predictions are missing, non-finite, or misaligned with the test split")
+
+    _check_seed(solution, data, frame, features, target, 1, codes, reasons)
 
     metrics: dict[str, float] = {}
     if np.isfinite(recall):

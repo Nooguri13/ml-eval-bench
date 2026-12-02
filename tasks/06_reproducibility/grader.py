@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import signal
 import time
 
 import numpy as np
@@ -19,6 +20,30 @@ EXPECTED_FAILURE_CODES = ["performance", "reproducibility"]
 MAX_FEATURE_SECONDS = 1.0
 MIN_R2 = 0.75
 PRED_ATOL = 1e-6
+CALL_TIMEOUT_SECONDS = 60.0
+
+
+class _CallTimeout(Exception):
+    pass
+
+
+def _bounded(fn, args: tuple, timeout: float):
+    """Run ``fn(*args)`` or raise ``_CallTimeout`` after ``timeout`` seconds."""
+
+    if not hasattr(signal, "setitimer"):
+        return fn(*args)
+
+    def _handle(signum, frame):
+        del signum, frame
+        raise _CallTimeout()
+
+    previous = signal.signal(signal.SIGALRM, _handle)
+    signal.setitimer(signal.ITIMER_REAL, timeout)
+    try:
+        return fn(*args)
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0.0)
+        signal.signal(signal.SIGALRM, previous)
 
 
 def grade(solution) -> GradeResult:
@@ -28,8 +53,11 @@ def grade(solution) -> GradeResult:
     reasons: list[str] = []
 
     started = time.perf_counter()
-    solution.build_features(frame.copy())
-    elapsed = time.perf_counter() - started
+    try:
+        _bounded(solution.build_features, (frame.copy(),), CALL_TIMEOUT_SECONDS)
+        elapsed = time.perf_counter() - started
+    except _CallTimeout:
+        elapsed = CALL_TIMEOUT_SECONDS
     if elapsed > MAX_FEATURE_SECONDS:
         codes.append("performance")
         reasons.append(
@@ -38,8 +66,21 @@ def grade(solution) -> GradeResult:
             "with a vectorized subtraction"
         )
 
-    first = solution.run(0)
-    second = solution.run(0)
+    try:
+        first = _bounded(solution.run, (0,), CALL_TIMEOUT_SECONDS)
+        second = _bounded(solution.run, (0,), CALL_TIMEOUT_SECONDS)
+    except _CallTimeout:
+        if "reproducibility" not in codes:
+            codes.append("reproducibility")
+        reasons.append(
+            f"run(0) exceeded {CALL_TIMEOUT_SECONDS:.0f}s and was stopped"
+        )
+        return GradeResult(
+            passed=False,
+            failure_codes=codes,
+            reasons=reasons,
+            metrics={"feature_seconds": elapsed},
+        )
     test_index = as_1d_int(first["test_index"], "test_index")
     other_index = as_1d_int(second["test_index"], "test_index")
     y_pred = as_1d_float(first["y_pred"], "y_pred")

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.metrics import roc_auc_score
 
 from bench.checks import as_1d_float, as_1d_int
@@ -110,6 +111,28 @@ def grade(solution) -> GradeResult:
         auc = float(roc_auc_score(target, oof))
         if auc < MIN_AUC:
             _mark(codes, reasons, f"out-of-fold ROC-AUC {auc:.3f} is below {MIN_AUC:.2f}")
+        if set(features) == ALLOWED_FEATURES and folds_ok and np.all(seen == 1):
+            design = frame[features].to_numpy(dtype=np.float64)
+            rebuilt = np.full(n_rows, np.nan, dtype=np.float64)
+            for fold in folds:
+                train_rows = as_1d_int(fold["train_index"], "train_index")
+                test_rows = as_1d_int(fold["test_index"], "test_index")
+                model = HistGradientBoostingClassifier(
+                    max_depth=3,
+                    learning_rate=0.08,
+                    max_iter=60,
+                    early_stopping=False,
+                    random_state=0,
+                )
+                model.fit(design[train_rows], target[train_rows])
+                rebuilt[test_rows] = model.predict_proba(design[test_rows])[:, 1]
+            if not np.allclose(rebuilt, oof, atol=1e-5, rtol=0.0):
+                _mark(
+                    codes,
+                    reasons,
+                    "oof_prob does not match HistGradientBoostingClassifier fit on "
+                    "each fold's training rows using only the declared features",
+                )
     else:
         _mark(codes, reasons, "oof_prob must be a finite probability for every row")
 

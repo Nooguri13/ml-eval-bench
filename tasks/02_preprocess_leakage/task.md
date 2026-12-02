@@ -17,7 +17,7 @@ Running the module as a script writes `data/dataset.csv`. The solution should ca
 ## Encoding and scaling
 
 1. Split first.
-2. `employer_mean` for a row is the mean of `default` among training rows with that `employer_id`. Do not smooth. Employers absent from the training split get the training base rate (the mean of training `default`).
+2. `employer_mean` is computed from training rows only. Do not smooth. A test row uses the mean of every training row with that `employer_id`, or the training base rate if the employer is absent. A training row uses the mean of the other training rows with that employer. If the employer appears once in training, use the mean of all other training labels.
 3. Fit `StandardScaler` on the training numeric columns only, then transform train and test.
 4. Fit logistic regression on the four scaled numeric columns plus `employer_mean`. Seed it with `seed`.
 

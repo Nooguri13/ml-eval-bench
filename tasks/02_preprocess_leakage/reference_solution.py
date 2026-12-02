@@ -26,17 +26,34 @@ def mean_encode(
     employer_train: np.ndarray,
     y_train: np.ndarray,
     employer_out: np.ndarray,
+    *,
+    on_train: bool,
 ) -> np.ndarray:
-    frame = pd.DataFrame(
-        {
-            "employer_id": np.asarray(employer_train, dtype=np.int64),
-            "y": np.asarray(y_train, dtype=np.float64),
-        }
-    )
-    means = frame.groupby("employer_id", sort=False)["y"].mean()
-    base_rate = float(frame["y"].mean())
-    encoded = pd.Series(np.asarray(employer_out, dtype=np.int64)).map(means)
-    return encoded.fillna(base_rate).to_numpy(dtype=np.float64)
+    """Category means from the training rows.
+
+    ``on_train`` leaves each training row out of its own category mean so a
+    one-row employer is not encoded as its own label.
+    """
+
+    employer_train = np.asarray(employer_train, dtype=np.int64)
+    y_train = np.asarray(y_train, dtype=np.float64)
+    employer_out = np.asarray(employer_out, dtype=np.int64)
+    frame = pd.DataFrame({"employer_id": employer_train, "y": y_train})
+    stats = frame.groupby("employer_id", sort=False)["y"].agg(["sum", "count"])
+    if not on_train:
+        means = stats["sum"] / stats["count"]
+        base_rate = float(y_train.mean())
+        encoded = pd.Series(employer_out).map(means)
+        return encoded.fillna(base_rate).to_numpy(dtype=np.float64)
+    cat_sum = pd.Series(employer_out).map(stats["sum"]).to_numpy(dtype=np.float64)
+    cat_count = pd.Series(employer_out).map(stats["count"]).to_numpy(dtype=np.float64)
+    encoded = np.empty(employer_out.shape[0], dtype=np.float64)
+    multi = cat_count > 1
+    encoded[multi] = (cat_sum[multi] - y_train[multi]) / (cat_count[multi] - 1.0)
+    single = ~multi
+    others = max(y_train.shape[0] - 1, 1)
+    encoded[single] = (float(y_train.sum()) - y_train[single]) / others
+    return encoded
 
 
 def run(seed: int = 0) -> dict:
@@ -47,8 +64,12 @@ def run(seed: int = 0) -> dict:
     target = frame["default"].to_numpy(dtype=np.int64)
     numbers = frame[NUMERIC].to_numpy(dtype=np.float64)
 
-    train_encoding = mean_encode(employer[train_index], target[train_index], employer[train_index])
-    test_encoding = mean_encode(employer[train_index], target[train_index], employer[test_index])
+    train_encoding = mean_encode(
+        employer[train_index], target[train_index], employer[train_index], on_train=True
+    )
+    test_encoding = mean_encode(
+        employer[train_index], target[train_index], employer[test_index], on_train=False
+    )
 
     scaler = StandardScaler()
     scaler.fit(numbers[train_index])

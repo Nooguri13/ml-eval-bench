@@ -10,10 +10,11 @@ All of the following hold:
 
 1. `features_used` is exactly `{income, debt_ratio, credit_age_months, inquiries_6m, employer_mean}`.
 2. `train_index` and `test_index` equal `prescribed_split(generate(), 0)`.
-3. `train_employer_encoding` and `test_employer_encoding` match the unsmoothed training-split target mean for that employer, within absolute tolerance `1e-8`. Employers that are absent from the training split equal the training base rate.
+3. `test_employer_encoding` matches the unsmoothed mean of every training row with that employer, within absolute tolerance `1e-8`. Unseen employers equal the training base rate. `train_employer_encoding` leaves the row itself out of that mean. A training employer that appears once equals the mean of the other training labels.
 4. `test_scaled_numeric` matches `StandardScaler.fit` on the training numeric rows and `transform` on the test rows, within absolute tolerance `1e-6`.
 5. Logistic regression refit on `[train_scaled_numeric | train_employer_encoding]` reproduces `y_prob` within absolute tolerance `1e-5`. The returned blocks are the inputs the model used.
 6. `y_prob` is a finite probability per test row, and test ROC-AUC is at least **0.68**.
+7. `run(1)` uses `prescribed_split(generate(), 1)` and the same encoding and scaler rules on that split. A solution that hardcodes the seed-zero split fails.
 
 ## Fail
 

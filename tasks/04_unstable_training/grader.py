@@ -49,6 +49,9 @@ def grade(solution) -> GradeResult:
     target = frame["pass_fail"].to_numpy(dtype=np.int64)
     if y_prob.shape == test_index.shape and test_index.size and int(test_index.max()) < len(frame):
         y_test = target[test_index]
+        returned_labels = as_1d_int(out["y_test"], "y_test")
+        if returned_labels.shape != y_test.shape or not np.array_equal(returned_labels, y_test):
+            _mark(codes, reasons, "returned y_test does not match pass_fail at test_index")
     else:
         y_test = np.asarray([], dtype=np.int64)
     accuracy = _accuracy(y_prob, y_test)

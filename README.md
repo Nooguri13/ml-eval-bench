@@ -19,7 +19,7 @@ Documentation: [docs/README.md](docs/README.md). Saved grader output: [output/be
 | `imbalance_metrics` | Fraud model reported with average precision. Threshold maximizes validation recall at precision ≥ 0.25, with `scale_pos_weight` set | Selects the threshold that maximizes accuracy on the test labels and reports accuracy. That cutoff is not the validation rule (threshold 0.05), and positive-class recall is 0.294. The reference reaches recall 0.873 and average precision 0.513 | XGBoost |
 | `reproducibility` | Seeded LightGBM regression. Center four columns with a vectorized subtraction. Two `run(0)` calls must match | Recomputes each column sum in a Python loop once per row, and draws an unseeded permutation. Feature build took 4.2s against a 1.0s limit (reference: 0.001s). The two calls disagree | LightGBM |
 
-Reference metrics on the fixed generators: cancellation ROC-AUC 0.776, default ROC-AUC 0.769, readmission out-of-fold ROC-AUC 0.804, inspection accuracy 0.929 with training loss 0.126, fraud recall 0.873 and average precision 0.513, yield R² 0.945.
+Reference metrics on the fixed generators: cancellation ROC-AUC 0.776, default ROC-AUC 0.808, readmission out-of-fold ROC-AUC 0.804, inspection accuracy 0.929 with training loss 0.126, fraud recall 0.873 and average precision 0.513, yield R² 0.945.
 
 The unseeded inspection run does not print the same loss twice. It stays above the 0.45 cap, which is what the grader requires. Feature-build time moves a little with the machine; on the development CPU the quadratic build was about four times the limit.
 
@@ -67,7 +67,7 @@ This is the contract the runner enforces. Numbers are from one CPU run of `pytho
 | --- | --- | --- | --- |
 | temporal_leakage | reference | PASS | ROC-AUC 0.776, inside [0.70, 0.90] |
 | temporal_leakage | flawed | FAIL `temporal_leakage` | Permuting `tickets_next_14d` moves probabilities by 0.939; ROC-AUC 1.000 |
-| preprocess_leakage | reference | PASS | ROC-AUC 0.769; scaled block matches a training-only scaler |
+| preprocess_leakage | reference | PASS | ROC-AUC 0.808; scaled block matches a training-only scaler |
 | preprocess_leakage | flawed | FAIL `preprocess_leakage` | Encoding max abs diff 0.667; scaled block max abs diff 0.028 |
 | grouped_cv | reference | PASS | 0 overlapping rows; out-of-fold ROC-AUC 0.804 |
 | grouped_cv | flawed | FAIL `group_leakage` | 1500 test rows share a patient with their training fold |

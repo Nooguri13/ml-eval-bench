@@ -12,11 +12,13 @@ temporal_leakage    flawed     FAIL    temporal_leakage: features must be a non-
                                        tickets_next_14d is permuted (max abs diff 0.9392). The forecast depends on tickets
                                        opened after as_of_date; test ROC-AUC 1.000 exceeds 0.90, which the allowed columns do
                                        not support on this generator
-preprocess_leakage  reference  PASS    roc_auc=0.769
-preprocess_leakage  flawed     FAIL    preprocess_leakage: employer_mean does not match training-split target means (test max
-                                       abs diff 0.6667, train max abs diff 0.6667). Fit the encoding on the training rows only;
-                                       unseen employers get the training base rate; test_scaled_numeric does not match a
-                                       StandardScaler fit on the training rows only (max abs diff 0.0278)
+preprocess_leakage  reference  PASS    roc_auc=0.808
+preprocess_leakage  flawed     FAIL    preprocess_leakage: employer_mean does not match the training-split encoding (test max
+                                       abs diff 0.6667, train max abs diff 0.8000). Test rows use the training-category mean.
+                                       Training rows leave themselves out of that mean; a singleton uses the mean of the other
+                                       training labels; test_scaled_numeric does not match a StandardScaler fit on the training
+                                       rows only (max abs diff 0.0278); employer encodings for seed 1 do not match that split;
+                                       scaled numerics for seed 1 were not fit on that training split
 grouped_cv          reference  PASS    overlap_rows=0 overlap_patients=0 roc_auc=0.804
 grouped_cv          flawed     FAIL    group_leakage: 1500 test rows share a patient_id with the training side of their fold.
                                        Split on patient_id so a patient is entirely on one side
@@ -26,12 +28,17 @@ unstable_training   flawed     FAIL    unstable_training: training did not conve
                                        BCEWithLogitsLoss, Adam with learning rate 1e-2, and the provided seed
 imbalance_metrics   reference  PASS    recall=0.873 average_precision=0.513
 imbalance_metrics   flawed     FAIL    metric_misuse: primary metric is 'accuracy'; this task requires average_precision.
-                                       Accuracy tracks the majority class when fraud is rare; y_pred is not the validation rule
-                                       at threshold 0.05 (precision at least 0.25, then highest recall, ties keep the smaller
-                                       threshold). Choose that cutoff on the validation split only; positive-class recall is
-                                       0.294, below 0.60. A threshold chosen to maximize accuracy predicts the majority class
+                                       Accuracy tracks the majority class when fraud is rare; scale_pos_weight is None,
+                                       expected 8.785933 from the negative/positive ratio on the fit rows; y_pred is not the
+                                       validation rule at threshold 0.05 (precision at least 0.25, then highest recall, ties
+                                       keep the smaller threshold). Choose that cutoff on the validation split only; the fitted
+                                       model changes when validation rows are altered, so those held-out rows were part of the
+                                       fit. Fit only on the rows left after the validation holdout; positive-class recall is
+                                       0.294, below 0.60. A threshold chosen to maximize accuracy predicts the majority class;
+                                       scale_pos_weight for seed 1 is None, expected 8.785933; y_pred for seed 1 is not the
+                                       validation rule at threshold 0.10
 reproducibility     reference  PASS    feature_seconds=0.001 r2=0.945
-reproducibility     flawed     FAIL    performance,reproducibility: build_features took 4.50s on the generated table, above the
+reproducibility     flawed     FAIL    performance,reproducibility: build_features took 4.06s on the generated table, above the
                                        1.0s limit. Center the columns with a vectorized subtraction; two run(0) calls disagree.
                                        Seed the row permutation and LightGBM (random_state, n_jobs=1, deterministic=True,
                                        force_row_wise=True); test_index is not train_test_split(..., test_size=0.25,
