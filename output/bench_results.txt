@@ -1,0 +1,40 @@
+# stdout of: python -m bench run --all
+# Captured on the development CPU (Python 3.12).
+# Pass/fail and failure codes are stable. The unseeded inspection loss and the
+# quadratic feature-build time can move slightly; both stay on the failing side
+# of their caps (loss above 0.45, feature build above 1.0 seconds).
+
+task                solution   result  detail
+------------------  ---------  ------  ------
+temporal_leakage    reference  PASS    roc_auc=0.776
+temporal_leakage    flawed     FAIL    temporal_leakage: features must be a non-empty subset of the columns known at
+                                       as_of_date; forbidden columns ['tickets_next_14d']; test probabilities change when
+                                       tickets_next_14d is permuted (max abs diff 0.9392). The forecast depends on tickets
+                                       opened after as_of_date; test ROC-AUC 1.000 exceeds 0.90, which the allowed columns do
+                                       not support on this generator
+preprocess_leakage  reference  PASS    roc_auc=0.769
+preprocess_leakage  flawed     FAIL    preprocess_leakage: employer_mean does not match training-split target means (test max
+                                       abs diff 0.6667, train max abs diff 0.6667). Fit the encoding on the training rows only;
+                                       unseen employers get the training base rate; test_scaled_numeric does not match a
+                                       StandardScaler fit on the training rows only (max abs diff 0.0278)
+grouped_cv          reference  PASS    overlap_rows=0 overlap_patients=0 roc_auc=0.804
+grouped_cv          flawed     FAIL    group_leakage: 1500 test rows share a patient_id with the training side of their fold.
+                                       Split on patient_id so a patient is entirely on one side
+unstable_training   reference  PASS    accuracy=0.929 final_train_loss=0.126
+unstable_training   flawed     FAIL    unstable_training: training did not converge: final train loss 21.250 is not below 0.45;
+                                       test accuracy 0.779 is below 0.85. Use the default Linear initialization,
+                                       BCEWithLogitsLoss, Adam with learning rate 1e-2, and the provided seed
+imbalance_metrics   reference  PASS    recall=0.873 average_precision=0.513
+imbalance_metrics   flawed     FAIL    metric_misuse: primary metric is 'accuracy'; this task requires average_precision.
+                                       Accuracy tracks the majority class when fraud is rare; y_pred is not the validation rule
+                                       at threshold 0.05 (precision at least 0.25, then highest recall, ties keep the smaller
+                                       threshold). Choose that cutoff on the validation split only; positive-class recall is
+                                       0.294, below 0.60. A threshold chosen to maximize accuracy predicts the majority class
+reproducibility     reference  PASS    feature_seconds=0.001 r2=0.945
+reproducibility     flawed     FAIL    performance,reproducibility: build_features took 4.50s on the generated table, above the
+                                       1.0s limit. Center the columns with a vectorized subtraction; two run(0) calls disagree.
+                                       Seed the row permutation and LightGBM (random_state, n_jobs=1, deterministic=True,
+                                       force_row_wise=True); test_index is not train_test_split(..., test_size=0.25,
+                                       random_state=0). A holdout that is only stable across calls is not the prescribed split
+reference passed: 6/6
+flawed failed as intended: 6/6

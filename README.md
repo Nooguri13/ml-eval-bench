@@ -6,6 +6,8 @@ Sai Rithwik Nooguri built this as a public work sample for ML engineering evalua
 
 The stack is CPU-only and pinned: scikit-learn, XGBoost, LightGBM, and PyTorch. A full grade finishes in well under a minute after install.
 
+Documentation: [docs/README.md](docs/README.md). Saved grader output: [output/bench_results.txt](output/bench_results.txt).
+
 ## Tasks
 
 | Task | What the solver is asked to do | Failure the flawed submission commits | Library |
@@ -122,6 +124,9 @@ Scope of the bench, so the results stay easy to read:
 ## Layout
 
 ```
+docs/README.md          operating guide
+output/bench_results.txt
+                        captured stdout of python -m bench run --all
 bench/                  runner, CLI, GradeResult
 tasks/<NN_name>/
   task.md               instructions for the solver
