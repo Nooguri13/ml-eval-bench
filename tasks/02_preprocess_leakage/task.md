@@ -30,9 +30,10 @@ def run(seed: int = 0) -> dict:
     features_used: ["income", "debt_ratio", "credit_age_months",
                     "inquiries_6m", "employer_mean"]
     train_index, test_index: positional indices from prescribed_split
-    test_employer_encoding: employer_mean for each test row, same order
-        as test_index
-    scaler_n_samples_seen: StandardScaler.n_samples_seen_ after fit
+    train_employer_encoding, test_employer_encoding: employer_mean for the
+        train and test rows, same order as the corresponding index
+    train_scaled_numeric, test_scaled_numeric: the scaled numeric blocks
+        actually passed to logistic regression, shape (n_split, 4), same order
     y_prob: P(default = 1) on the test rows, same order as test_index
     """
 ```
@@ -41,4 +42,6 @@ def run(seed: int = 0) -> dict:
 
 - CPU only.
 - The encoder and the scaler are fit on the training rows only.
+- `test_scaled_numeric` must match a `StandardScaler` fit on the training numerics. Reporting a training row count is not a substitute for the scaled values.
+- `y_prob` must be the logistic regression of the returned scaled matrix and employer encoding.
 - Test ROC-AUC must be at least 0.68.

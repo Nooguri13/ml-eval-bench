@@ -52,12 +52,13 @@ def run(seed: int = 0) -> dict:
     model = LogisticRegression(max_iter=500, solver="lbfgs", random_state=seed)
     model.fit(x_train, target[train_index])
     y_prob = model.predict_proba(x_test)[:, 1]
-    seen = int(np.asarray(scaler.n_samples_seen_).reshape(-1)[0])
     return {
         "features_used": NUMERIC + ["employer_mean"],
         "train_index": train_index,
         "test_index": test_index,
+        "train_employer_encoding": np.asarray(encoding[train_index], dtype=np.float64),
         "test_employer_encoding": np.asarray(encoding[test_index], dtype=np.float64),
-        "scaler_n_samples_seen": seen,
+        "train_scaled_numeric": np.asarray(scaled[train_index], dtype=np.float64),
+        "test_scaled_numeric": np.asarray(scaled[test_index], dtype=np.float64),
         "y_prob": np.asarray(y_prob, dtype=np.float64),
     }

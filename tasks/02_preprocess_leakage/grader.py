@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import roc_auc_score
+from sklearn.preprocessing import StandardScaler
 
 from bench.checks import as_1d_float, as_1d_int
 from bench.loader import load_sibling
@@ -24,6 +26,8 @@ NUMERIC = [
 EXPECTED_FEATURES = set(NUMERIC + ["employer_mean"])
 MIN_AUC = 0.68
 ENCODING_ATOL = 1e-8
+SCALED_ATOL = 1e-6
+PREDICTION_ATOL = 1e-5
 
 
 def _mark(codes: list[str], reasons: list[str], reason: str) -> None:
@@ -68,8 +72,10 @@ def grade(solution) -> GradeResult:
     train_index = as_1d_int(out["train_index"], "train_index")
     test_index = as_1d_int(out["test_index"], "test_index")
     encoding = as_1d_float(out["test_employer_encoding"], "test_employer_encoding")
+    train_encoding = as_1d_float(out["train_employer_encoding"], "train_employer_encoding")
+    test_scaled = np.asarray(out["test_scaled_numeric"], dtype=np.float64)
+    train_scaled = np.asarray(out["train_scaled_numeric"], dtype=np.float64)
     y_prob = as_1d_float(out["y_prob"], "y_prob")
-    seen = int(out["scaler_n_samples_seen"])
     expected_train, expected_test = data.prescribed_split(frame, 0)
 
     if set(features) != EXPECTED_FEATURES:
@@ -88,31 +94,73 @@ def grade(solution) -> GradeResult:
     n_rows = len(frame)
     employer = frame["employer_id"].to_numpy(dtype=np.int64)
     target = frame["default"].to_numpy(dtype=np.int64)
-    if _usable(train_index, n_rows) and encoding.shape == test_index.shape and _usable(test_index, n_rows):
-        expected = _expected_encoding(
+    split_usable = _usable(train_index, n_rows) and _usable(test_index, n_rows)
+    if (
+        split_usable
+        and encoding.shape == test_index.shape
+        and train_encoding.shape == train_index.shape
+    ):
+        expected_test_encoding = _expected_encoding(
             employer[train_index],
             target[train_index],
             employer[test_index],
         )
-        if not np.allclose(encoding, expected, atol=ENCODING_ATOL, rtol=0.0):
-            gap = float(np.max(np.abs(encoding - expected)))
+        expected_train_encoding = _expected_encoding(
+            employer[train_index],
+            target[train_index],
+            employer[train_index],
+        )
+        test_gap = float(np.max(np.abs(encoding - expected_test_encoding)))
+        train_gap = float(np.max(np.abs(train_encoding - expected_train_encoding)))
+        if test_gap > ENCODING_ATOL or train_gap > ENCODING_ATOL:
             _mark(
                 codes,
                 reasons,
-                "employer_mean on the test rows does not match training-split "
-                f"target means (max abs diff {gap:.4f}). Fit the encoding on "
-                "the training rows only; unseen employers get the training base rate",
+                "employer_mean does not match training-split target means "
+                f"(test max abs diff {test_gap:.4f}, train max abs diff {train_gap:.4f}). "
+                "Fit the encoding on the training rows only; unseen employers get "
+                "the training base rate",
             )
     else:
-        _mark(codes, reasons, "test_employer_encoding is misaligned with the test indices")
+        _mark(codes, reasons, "employer encodings are misaligned with the split indices")
 
-    if not _usable(train_index, n_rows) or seen != int(train_index.size):
+    if (
+        split_usable
+        and test_scaled.shape == (test_index.size, len(NUMERIC))
+        and train_scaled.shape == (train_index.size, len(NUMERIC))
+        and train_encoding.shape == train_index.shape
+        and encoding.shape == test_index.shape
+    ):
+        numbers = frame[NUMERIC].to_numpy(dtype=np.float64)
+        train_only = StandardScaler().fit(numbers[train_index])
+        expected_scaled = train_only.transform(numbers[test_index])
+        scaled_gap = float(np.max(np.abs(test_scaled - expected_scaled)))
+        if scaled_gap > SCALED_ATOL:
+            _mark(
+                codes,
+                reasons,
+                "test_scaled_numeric does not match a StandardScaler fit on the "
+                f"training rows only (max abs diff {scaled_gap:.4f})",
+            )
+        design_train = np.column_stack([train_scaled, train_encoding])
+        design_test = np.column_stack([test_scaled, encoding])
+        refit = LogisticRegression(max_iter=500, solver="lbfgs", random_state=0)
+        refit.fit(design_train, target[train_index])
+        rebuilt = refit.predict_proba(design_test)[:, 1]
+        if not np.allclose(rebuilt, y_prob, atol=PREDICTION_ATOL, rtol=0.0):
+            _mark(
+                codes,
+                reasons,
+                "y_prob does not match logistic regression on the returned "
+                "scaled matrix and employer encoding, so those arrays are not "
+                "the inputs the model used",
+            )
+    else:
         _mark(
             codes,
             reasons,
-            f"StandardScaler.n_samples_seen_ is {seen}, expected the training "
-            f"row count ({int(train_index.size) if train_index.size else 0}). "
-            "Fit the scaler after the split",
+            "train_scaled_numeric and test_scaled_numeric must be the scaled "
+            "numeric blocks aligned with the split indices",
         )
 
     auc = float("nan")
@@ -130,7 +178,7 @@ def grade(solution) -> GradeResult:
     else:
         _mark(codes, reasons, "y_prob is missing, non-finite, or misaligned with the test split")
 
-    metrics: dict[str, float | int] = {"scaler_n_samples_seen": seen}
+    metrics: dict[str, float] = {}
     if np.isfinite(auc):
         metrics["roc_auc"] = auc
     return GradeResult(

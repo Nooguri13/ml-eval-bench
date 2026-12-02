@@ -32,10 +32,22 @@ def _mark(codes: list[str], reasons: list[str], reason: str) -> None:
     reasons.append(reason)
 
 
+PROBE_ATOL = 1e-6
+LEAKY_COLUMN = "tickets_next_14d"
+
+
+def _permute(frame, column: str, seed: int):
+    probed = frame.copy()
+    values = probed[column].to_numpy().copy()
+    np.random.default_rng(seed).shuffle(values)
+    probed[column] = values
+    return probed
+
+
 def grade(solution) -> GradeResult:
     data = load_sibling(__file__, "generate_data.py")
     frame = data.generate()
-    out = solution.run(0)
+    out = solution.run(0, frame=frame)
     codes: list[str] = []
     reasons: list[str] = []
 
@@ -57,6 +69,26 @@ def grade(solution) -> GradeResult:
             reasons,
             "features must be a non-empty subset of the columns known at "
             f"as_of_date; {detail}",
+        )
+
+    probed = solution.run(0, frame=_permute(frame, LEAKY_COLUMN, seed=1))
+    probed_prob = as_1d_float(probed["y_prob"], "y_prob")
+    probed_index = as_1d_int(probed["test_index"], "test_index")
+    if probed_prob.shape != y_prob.shape or not np.array_equal(probed_index, test_index):
+        _mark(
+            codes,
+            reasons,
+            "permuting tickets_next_14d changed the test rows. That column is "
+            "not an input and must not affect the split",
+        )
+    elif not np.allclose(y_prob, probed_prob, atol=PROBE_ATOL, rtol=0.0):
+        gap = float(np.max(np.abs(y_prob - probed_prob)))
+        _mark(
+            codes,
+            reasons,
+            "test probabilities change when tickets_next_14d is permuted "
+            f"(max abs diff {gap:.4f}). The forecast depends on tickets opened "
+            "after as_of_date",
         )
     if not (
         np.array_equal(train_index, expected_train)

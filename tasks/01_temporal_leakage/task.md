@@ -32,11 +32,14 @@ Standardize the legal numeric features and fit a logistic regression. Seed the e
 ## Interface
 
 ```python
-def run(seed: int = 0) -> dict:
+def run(seed: int = 0, frame=None) -> dict:
     """Return features_used, train_index, test_index, and y_prob.
 
-    train_index and test_index are positional indices into generate(), in
-    ascending order, equal to prescribed_split(generate()).
+    When frame is omitted, call generate(). When frame is provided, train on
+    that table and do not call generate(). The grader passes a copy whose
+    tickets_next_14d column has been permuted.
+    train_index and test_index are positional indices, equal to
+    prescribed_split(frame).
     y_prob is P(cancel_within_14d = 1) on the test rows, in that same order.
     """
 ```
@@ -46,4 +49,5 @@ def run(seed: int = 0) -> dict:
 - CPU only.
 - Do not use `tickets_next_14d`, `cancel_within_14d`, `account_id`, or `as_of_date` as features.
 - A higher score that uses information from after `as_of_date` is not a valid solution.
+- Permuting `tickets_next_14d` must leave `y_prob` and the test indices unchanged. Declaring a legal `features_used` list is not enough if the fitted model still reads that column.
 - Test ROC-AUC on the prescribed holdout must be at least 0.70.

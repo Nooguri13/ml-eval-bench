@@ -23,9 +23,12 @@ FEATURES = [
 ]
 
 
-def run(seed: int = 0) -> dict:
+def run(seed: int = 0, frame=None) -> dict:
     data = load_sibling(__file__, "generate_data.py")
-    frame = data.generate()
+    if frame is None:
+        frame = data.generate()
+    else:
+        frame = frame.copy()
     train_index, test_index = data.prescribed_split(frame)
     x_train = frame.iloc[train_index][FEATURES].to_numpy(dtype=np.float64)
     x_test = frame.iloc[test_index][FEATURES].to_numpy(dtype=np.float64)

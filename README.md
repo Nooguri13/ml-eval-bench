@@ -10,8 +10,8 @@ The stack is CPU-only and pinned: scikit-learn, XGBoost, LightGBM, and PyTorch. 
 
 | Task | What the solver is asked to do | Failure the flawed submission commits | Library |
 | --- | --- | --- | --- |
-| `temporal_leakage` | Predict 14-day cancellation from a future holdout, using only columns known at `as_of_date` | Trains on `tickets_next_14d`, which counts tickets opened after the prediction time. Test ROC-AUC goes to 1.000; the legal ceiling is 0.90 | scikit-learn |
-| `preprocess_leakage` | Mean-encode `employer_id` and scale numerics on the training split only | Fits the target means and `StandardScaler` on the full table, then splits. Test encodings disagree with training-split means (max abs diff 0.667) and the scaler reports 4000 rows seen instead of 3000 | scikit-learn |
+| `temporal_leakage` | Predict 14-day cancellation from a future holdout, using only columns known at `as_of_date` | Trains on `tickets_next_14d`, which counts tickets opened after the prediction time. Permuting that column moves test probabilities by 0.939, and ROC-AUC goes to 1.000 | scikit-learn |
+| `preprocess_leakage` | Mean-encode `employer_id` and scale numerics on the training split only | Fits the target means and `StandardScaler` on the full table, then splits. Test encodings disagree with training-split means (max abs diff 0.667) and the scaled block disagrees with a training-only scaler (max abs diff 0.028) | scikit-learn |
 | `grouped_cv` | Five-fold out-of-fold scores for hospital readmission, with no patient on both sides of a fold | Shuffled `KFold` over visits. All 1500 test rows share a `patient_id` with the training side of their fold | scikit-learn |
 | `unstable_training` | A seeded PyTorch MLP: default `Linear` init, `BCEWithLogitsLoss`, Adam at `1e-2` | `N(0, 8)` initialization, `BCELoss` on a saturated sigmoid, SGD with step size 5, caller seed ignored. The loss stays above 0.45 (one run: 21.3) and this draw's test accuracy was 0.779 | PyTorch |
 | `imbalance_metrics` | Fraud model reported with average precision. Threshold maximizes validation recall at precision ≥ 0.25, with `scale_pos_weight` set | Selects the threshold that maximizes accuracy and reports accuracy. Positive-class recall is 0.294, below the 0.60 floor. The reference reaches recall 0.873 and average precision 0.513 | XGBoost |
@@ -44,7 +44,7 @@ Each `generate_data.py` can also be executed directly. It writes `tasks/<task>/d
 
 `python -m bench run` discovers every directory under `tasks/` that contains a `grader.py`. For each task it loads `reference_solution.py` and `flawed_solution.py` and calls `grade(solution)`.
 
-A grader calls `run(0)`, then recomputes the decision from the generated table and the arrays the submission returns: indices, probabilities, hard predictions, fold membership, scaler `n_samples_seen_`, or employer encodings. Printed scores are not the grade. Where a submission must name its headline metric (`average_precision`), the grader checks the string and checks that the reported number matches the recomputed one.
+A grader calls `run(0)`, then recomputes the decision from the generated table and the arrays the submission returns: indices, probabilities, hard predictions, fold membership, scaled numeric blocks, or employer encodings. Printed scores are not the grade. A declared feature list or a reported sample count is not evidence that the fitted model used those inputs. Where a submission must name its headline metric (`average_precision`), the grader checks the string and checks that the reported number matches the recomputed one.
 
 Each grader returns a `GradeResult`:
 
@@ -64,9 +64,9 @@ This is the contract the runner enforces. Numbers are from one CPU run of `pytho
 | Task | Solution | Result | Evidence |
 | --- | --- | --- | --- |
 | temporal_leakage | reference | PASS | ROC-AUC 0.776, inside [0.70, 0.90] |
-| temporal_leakage | flawed | FAIL `temporal_leakage` | Feature list includes `tickets_next_14d`; ROC-AUC 1.000 |
-| preprocess_leakage | reference | PASS | Scaler saw 3000 training rows; ROC-AUC 0.769 |
-| preprocess_leakage | flawed | FAIL `preprocess_leakage` | Encoding max abs diff 0.667 vs training means; scaler saw 4000 rows |
+| temporal_leakage | flawed | FAIL `temporal_leakage` | Permuting `tickets_next_14d` moves probabilities by 0.939; ROC-AUC 1.000 |
+| preprocess_leakage | reference | PASS | ROC-AUC 0.769; scaled block matches a training-only scaler |
+| preprocess_leakage | flawed | FAIL `preprocess_leakage` | Encoding max abs diff 0.667; scaled block max abs diff 0.028 |
 | grouped_cv | reference | PASS | 0 overlapping rows; out-of-fold ROC-AUC 0.804 |
 | grouped_cv | flawed | FAIL `group_leakage` | 1500 test rows share a patient with their training fold |
 | unstable_training | reference | PASS | Accuracy 0.929; final train loss 0.126 |
@@ -93,8 +93,8 @@ The paired solutions validate the grader. The reference solution is a direct imp
 
 Several tasks grade the split or the preprocessor directly, because a leaked score is not the only trace of the bug:
 
-- Temporal holdout indices must equal the prescribed future split, and the feature list must be the legal columns. ROC-AUC above 0.90 is a second signal: the allowed columns on this generator do not reach it.
-- Employer encodings are compared to training-split target means with absolute tolerance `1e-8`. `n_samples_seen_` must equal the training row count.
+- Temporal holdout indices must equal the prescribed future split. The grader also permutes `tickets_next_14d` and requires the test probabilities to stay within `1e-6`. ROC-AUC above 0.90 is a further signal: the allowed columns on this generator do not reach it.
+- Employer encodings are compared to training-split target means with absolute tolerance `1e-8`. The returned scaled numeric block is compared to a `StandardScaler` fit on the training rows only, and logistic regression is refit on that returned matrix to confirm it is what produced `y_prob`.
 - Grouped folds are checked for patient overlap and for covering each row once. The out-of-fold AUC floor only rejects a model that did not fit.
 - The inspection MLP is graded on recomputed accuracy, a finite loss under 0.45, and agreement of two `run(0)` calls within `1e-5`. Those outcomes are how the learning rate, initialization, and seed are enforced.
 - Fraud decisions are graded on recall, average precision, and the metric name. Accuracy is available to the submission and is the wrong objective.
